@@ -106,6 +106,19 @@ export default function GameView({
   const isClueGiver = isMyTurn;
   const isGuesser = !isMyTurn && myPlayer !== null;
 
+  // Parse color_options safely (JSONB should be auto-parsed, but handle string fallback)
+  const colorOptions = useMemo(() => {
+    if (!currentRound?.color_options) return null;
+    if (typeof currentRound.color_options === 'string') {
+      try {
+        return JSON.parse(currentRound.color_options) as { row: number; col: number; color: string }[];
+      } catch {
+        return null;
+      }
+    }
+    return currentRound.color_options;
+  }, [currentRound?.color_options]);
+
   const clueGiver = useMemo(
     () => players.find((p) => p.id === currentRound?.clue_giver_id) ?? null,
     [players, currentRound]
@@ -501,7 +514,7 @@ export default function GameView({
                 </div>
 
                 <div className="flex items-center justify-center gap-4">
-                  {currentRound.color_options?.map((opt, idx) => (
+                  {colorOptions?.map((opt, idx) => (
                     <button
                       key={idx}
                       onClick={() => handlePickColor(opt.row, opt.col, opt.color)}
