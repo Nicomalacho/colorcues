@@ -1,6 +1,9 @@
 import { v4 as uuidv4 } from 'uuid';
-import { supabase } from './supabase';
+import { getSupabase } from './supabase';
 import { Room, Player, Guess } from './types';
+
+// Get the Supabase client instance (lazy-initialized)
+const supabase = () => getSupabase();
 import { getRandomTarget } from './colors';
 import {
   calculateDistance,
@@ -44,7 +47,7 @@ export async function createRoom(
   const now = new Date().toISOString();
 
   // 1. Create room WITHOUT host_player_id (player doesn't exist yet)
-  const { error: roomError } = await supabase.from('rooms').insert({
+  const { error: roomError } = await supabase().from('rooms').insert({
     id: roomId,
     code,
     host_player_id: null,
@@ -60,7 +63,7 @@ export async function createRoom(
   }
 
   // 2. Create host player
-  const { error: playerError } = await supabase.from('players').insert({
+  const { error: playerError } = await supabase().from('players').insert({
     id: playerId,
     room_id: roomId,
     nickname,
@@ -75,7 +78,7 @@ export async function createRoom(
   }
 
   // 3. Now set the host_player_id on the room
-  const { error: updateError } = await supabase
+  const { error: updateError } = await supabase()
     .from('rooms')
     .update({ host_player_id: playerId })
     .eq('id', roomId);
@@ -115,7 +118,7 @@ export async function joinRoom(
   nickname: string
 ): Promise<{ room: Room; player: Player }> {
   // Look up room by code (case insensitive)
-  const { data: room, error: roomError } = await supabase
+  const { data: room, error: roomError } = await supabase()
     .from('rooms')
     .select('*')
     .ilike('code', code.toUpperCase())
@@ -130,7 +133,7 @@ export async function joinRoom(
   }
 
   // Get existing players to check nickname and determine turn order
-  const { data: players, error: playersError } = await supabase
+  const { data: players, error: playersError } = await supabase()
     .from('players')
     .select('*')
     .eq('room_id', room.id)
@@ -152,7 +155,7 @@ export async function joinRoom(
   const playerId = uuidv4();
   const now = new Date().toISOString();
 
-  const { error: insertError } = await supabase.from('players').insert({
+  const { error: insertError } = await supabase().from('players').insert({
     id: playerId,
     room_id: room.id,
     nickname,
@@ -182,7 +185,7 @@ export async function joinRoom(
 }
 
 export async function getRoom(roomCode: string): Promise<Room | null> {
-  const { data, error } = await supabase
+  const { data, error } = await supabase()
     .from('rooms')
     .select('*')
     .ilike('code', roomCode.toUpperCase())
@@ -193,7 +196,7 @@ export async function getRoom(roomCode: string): Promise<Room | null> {
 }
 
 export async function getRoomPlayers(roomId: string): Promise<Player[]> {
-  const { data, error } = await supabase
+  const { data, error } = await supabase()
     .from('players')
     .select('*')
     .eq('room_id', roomId)
@@ -220,7 +223,7 @@ export async function startGame(roomId: string): Promise<void> {
   const maxRounds = players.length;
 
   // Update room to playing
-  const { error: roomError } = await supabase
+  const { error: roomError } = await supabase()
     .from('rooms')
     .update({
       status: 'playing',
@@ -238,7 +241,7 @@ export async function startGame(roomId: string): Promise<void> {
   const target = getRandomTarget();
   const roundId = uuidv4();
 
-  const { error: roundError } = await supabase.from('rounds').insert({
+  const { error: roundError } = await supabase().from('rounds').insert({
     id: roundId,
     room_id: roomId,
     round_number: 1,
@@ -268,7 +271,7 @@ export async function submitClue(
     phase === 'clue1' ? 'clue_one_word' : 'clue_two_word';
   const nextPhase = phase === 'clue1' ? 'guess1' : 'guess2';
 
-  const { error } = await supabase
+  const { error } = await supabase()
     .from('rounds')
     .update({
       [updateField]: clue,
@@ -291,7 +294,7 @@ export async function submitGuess(
   phase: 'guess1' | 'guess2'
 ): Promise<Guess> {
   // Check if a guess already exists for this player/round/phase
-  const { data: existing } = await supabase
+  const { data: existing } = await supabase()
     .from('guesses')
     .select('*')
     .eq('round_id', roundId)
@@ -301,7 +304,7 @@ export async function submitGuess(
 
   if (existing) {
     // Update existing guess
-    const { data: updated, error } = await supabase
+    const { data: updated, error } = await supabase()
       .from('guesses')
       .update({
         guess_row: row,
@@ -322,7 +325,7 @@ export async function submitGuess(
   const guessId = uuidv4();
   const now = new Date().toISOString();
 
-  const { data: inserted, error } = await supabase
+  const { data: inserted, error } = await supabase()
     .from('guesses')
     .insert({
       id: guessId,
@@ -350,7 +353,7 @@ export async function calculateAndSaveScores(
   roundId: string
 ): Promise<void> {
   // Fetch the round
-  const { data: round, error: roundError } = await supabase
+  const { data: round, error: roundError } = await supabase()
     .from('rounds')
     .select('*')
     .eq('id', roundId)
@@ -361,7 +364,7 @@ export async function calculateAndSaveScores(
   }
 
   // Fetch all guesses for this round
-  const { data: guesses, error: guessesError } = await supabase
+  const { data: guesses, error: guessesError } = await supabase()
     .from('guesses')
     .select('*')
     .eq('round_id', roundId);
@@ -382,7 +385,7 @@ export async function calculateAndSaveScores(
     );
     const points = calculateGuessPoints(distance);
 
-    const { error: updateError } = await supabase
+    const { error: updateError } = await supabase()
       .from('guesses')
       .update({ points_earned: points })
       .eq('id', guess.id);
@@ -395,14 +398,14 @@ export async function calculateAndSaveScores(
 
     // Add points to the player's score
     if (points > 0) {
-      const { data: player } = await supabase
+      const { data: player } = await supabase()
         .from('players')
         .select('score')
         .eq('id', guess.player_id)
         .single();
 
       if (player) {
-        await supabase
+        await supabase()
           .from('players')
           .update({ score: player.score + points })
           .eq('id', guess.player_id);
@@ -418,14 +421,14 @@ export async function calculateAndSaveScores(
   );
 
   if (clueGiverPoints > 0) {
-    const { data: clueGiver } = await supabase
+    const { data: clueGiver } = await supabase()
       .from('players')
       .select('score')
       .eq('id', round.clue_giver_id)
       .single();
 
     if (clueGiver) {
-      await supabase
+      await supabase()
         .from('players')
         .update({ score: clueGiver.score + clueGiverPoints })
         .eq('id', round.clue_giver_id);
@@ -433,7 +436,7 @@ export async function calculateAndSaveScores(
   }
 
   // Advance round phase to 'scoring'
-  const { error: phaseError } = await supabase
+  const { error: phaseError } = await supabase()
     .from('rounds')
     .update({ phase: 'scoring' })
     .eq('id', roundId);
@@ -450,7 +453,7 @@ export async function advanceToNextPhase(
   currentPhase: string
 ): Promise<void> {
   // Fetch the round to get room info
-  const { data: round, error: roundError } = await supabase
+  const { data: round, error: roundError } = await supabase()
     .from('rounds')
     .select('*')
     .eq('id', roundId)
@@ -462,7 +465,7 @@ export async function advanceToNextPhase(
 
   if (currentPhase === 'scoring') {
     // Move from scoring to complete
-    const { error } = await supabase
+    const { error } = await supabase()
       .from('rounds')
       .update({ phase: 'complete' })
       .eq('id', roundId);
@@ -472,7 +475,7 @@ export async function advanceToNextPhase(
     }
 
     // Check if this was the last round
-    const { data: room } = await supabase
+    const { data: room } = await supabase()
       .from('rooms')
       .select('*')
       .eq('id', round.room_id)
@@ -484,7 +487,7 @@ export async function advanceToNextPhase(
 
     if (round.round_number >= room.max_rounds) {
       // Game is finished
-      const { error: finishError } = await supabase
+      const { error: finishError } = await supabase()
         .from('rooms')
         .update({
           status: 'finished',
@@ -509,7 +512,7 @@ export async function advanceToNextPhase(
       const target = getRandomTarget();
       const newRoundId = uuidv4();
 
-      const { error: createError } = await supabase
+      const { error: createError } = await supabase()
         .from('rounds')
         .insert({
           id: newRoundId,
@@ -532,7 +535,7 @@ export async function advanceToNextPhase(
       }
 
       // Update room's current_round
-      const { error: updateError } = await supabase
+      const { error: updateError } = await supabase()
         .from('rooms')
         .update({
           current_round: nextRoundNumber,

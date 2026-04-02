@@ -305,8 +305,8 @@ export default function GameView({
     if (!currentRound) return;
     setAdvancingPhase(true);
     try {
-      const { supabase } = await import('@/lib/supabase');
-      await supabase
+      const { getSupabase } = await import('@/lib/supabase');
+      await getSupabase()
         .from('rounds')
         .update({ phase: 'clue2' })
         .eq('id', currentRound.id);
