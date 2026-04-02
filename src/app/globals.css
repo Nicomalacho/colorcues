@@ -1,26 +1,280 @@
 @import "tailwindcss";
 
+/* ===== Game Color Variables ===== */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --game-bg: #0f0f23;
+  --game-surface: #1a1a2e;
+  --game-accent: #e94560;
+  --game-text: #eeeeee;
+  --game-muted: #888888;
+  --game-accent-purple: #7b2ff7;
+  --game-success: #00c853;
+  --game-warning: #ffd600;
+  --background: var(--game-bg);
+  --foreground: var(--game-text);
 }
 
+/* ===== Tailwind v4 Theme Extension ===== */
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
+  --color-game-bg: var(--game-bg);
+  --color-game-surface: var(--game-surface);
+  --color-game-accent: var(--game-accent);
+  --color-game-text: var(--game-text);
+  --color-game-muted: var(--game-muted);
+  --color-game-accent-purple: var(--game-accent-purple);
+  --color-game-success: var(--game-success);
+  --color-game-warning: var(--game-warning);
+  --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-mono: var(--font-geist-mono);
+
+  /* Custom animations */
+  --animate-pulse-glow: pulse-glow 2s ease-in-out infinite;
+  --animate-fade-in: fade-in 0.3s ease-out forwards;
+  --animate-slide-up: slide-up 0.4s ease-out forwards;
+  --animate-bounce-in: bounce-in 0.5s cubic-bezier(0.68, -0.55, 0.265, 1.55) forwards;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+/* ===== Base Styles ===== */
+html {
+  scroll-behavior: smooth;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--game-bg);
+  color: var(--game-text);
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  min-height: 100dvh;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overflow-x: hidden;
+}
+
+/* ===== Custom Scrollbar ===== */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #333 transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background-color: #333;
+  border-radius: 3px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background-color: #555;
+}
+
+/* ===== Color Cell — Grid Cells ===== */
+.color-cell {
+  border-radius: 12px;
+  cursor: pointer;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+  min-width: 44px;
+  min-height: 44px;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  position: relative;
+}
+
+.color-cell:hover {
+  transform: scale(1.1);
+}
+
+.color-cell:active {
+  transform: scale(0.95);
+}
+
+.color-cell.selected {
+  box-shadow:
+    0 0 0 3px var(--game-accent),
+    0 0 20px rgba(233, 69, 96, 0.5),
+    0 0 40px rgba(233, 69, 96, 0.2);
+  transform: scale(1.05);
+  z-index: 1;
+}
+
+.color-cell.target {
+  animation: pulse-glow 2s ease-in-out infinite;
+}
+
+.color-cell.correct {
+  box-shadow:
+    0 0 0 3px var(--game-success),
+    0 0 20px rgba(0, 200, 83, 0.4);
+}
+
+.color-cell.incorrect {
+  box-shadow:
+    0 0 0 3px #ff1744,
+    0 0 20px rgba(255, 23, 68, 0.4);
+}
+
+/* ===== Buttons ===== */
+.btn-primary {
+  background: linear-gradient(135deg, var(--game-accent) 0%, var(--game-accent-purple) 100%);
+  color: white;
+  font-weight: 700;
+  border-radius: 0.75rem;
+  padding: 0.75rem 1.5rem;
+  min-height: 44px;
+  min-width: 44px;
+  border: none;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  text-align: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  font-size: 1rem;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+}
+
+.btn-primary:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 25px rgba(233, 69, 96, 0.4);
+}
+
+.btn-primary:active {
+  transform: translateY(0);
+  box-shadow: 0 2px 10px rgba(233, 69, 96, 0.3);
+}
+
+.btn-primary:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+}
+
+.btn-secondary {
+  background: transparent;
+  color: var(--game-accent);
+  font-weight: 700;
+  border-radius: 0.75rem;
+  padding: 0.75rem 1.5rem;
+  min-height: 44px;
+  min-width: 44px;
+  border: 2px solid var(--game-accent);
+  cursor: pointer;
+  transition: all 0.2s ease;
+  text-align: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  font-size: 1rem;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+}
+
+.btn-secondary:hover {
+  background: rgba(233, 69, 96, 0.1);
+  transform: translateY(-2px);
+  box-shadow: 0 8px 25px rgba(233, 69, 96, 0.2);
+}
+
+.btn-secondary:active {
+  transform: translateY(0);
+}
+
+.btn-secondary:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+}
+
+/* ===== Animation Keyframes ===== */
+@keyframes pulse-glow {
+  0%, 100% {
+    box-shadow:
+      0 0 0 0 rgba(233, 69, 96, 0.4),
+      0 0 10px rgba(233, 69, 96, 0.2);
+  }
+  50% {
+    box-shadow:
+      0 0 0 8px rgba(233, 69, 96, 0),
+      0 0 30px rgba(233, 69, 96, 0.4);
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes slide-up {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes bounce-in {
+  from {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/* ===== Utility Classes ===== */
+.game-card {
+  background: var(--game-surface);
+  border-radius: 1rem;
+  border: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.game-gradient-text {
+  background: linear-gradient(135deg, var(--game-accent) 0%, var(--game-accent-purple) 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+/* ===== Mobile Optimizations ===== */
+@media (max-width: 640px) {
+  .color-cell:hover {
+    transform: none;
+  }
+
+  .color-cell:active {
+    transform: scale(0.92);
+  }
+}
+
+/* Ensure all interactive elements meet 44px touch target */
+@media (pointer: coarse) {
+  button,
+  a,
+  input,
+  select,
+  .color-cell {
+    min-height: 44px;
+    min-width: 44px;
+  }
 }

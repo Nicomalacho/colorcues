@@ -1,65 +1,190 @@
-import Image from "next/image";
+'use client';
+
+import { useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { createRoom, joinRoom } from '@/lib/game-actions';
+
+type Mode = null | 'create' | 'join';
 
 export default function Home() {
+  const router = useRouter();
+  const [mode, setMode] = useState<Mode>(null);
+  const [nickname, setNickname] = useState('');
+  const [roomCode, setRoomCode] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function handleCreate() {
+    if (!nickname.trim()) {
+      setError('Please enter a nickname');
+      return;
+    }
+    setError(null);
+    setLoading(true);
+    try {
+      const { room } = await createRoom(nickname.trim());
+      router.push(`/room/${room.code}`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to create room');
+      setLoading(false);
+    }
+  }
+
+  async function handleJoin() {
+    if (!nickname.trim()) {
+      setError('Please enter a nickname');
+      return;
+    }
+    if (!roomCode.trim()) {
+      setError('Please enter a room code');
+      return;
+    }
+    setError(null);
+    setLoading(true);
+    try {
+      const { room } = await joinRoom(roomCode.trim(), nickname.trim());
+      router.push(`/room/${room.code}`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to join room');
+      setLoading(false);
+    }
+  }
+
+  function handleBack() {
+    setMode(null);
+    setError(null);
+    setNickname('');
+    setRoomCode('');
+  }
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
+    <div className="min-h-dvh flex flex-col items-center justify-center px-6 py-12">
+      {/* Hero */}
+      <div className="animate-slide-up text-center mb-10">
+        <h1 className="text-5xl sm:text-6xl font-extrabold game-gradient-text mb-3 tracking-tight">
+          ColorCues
+        </h1>
+        <p className="text-game-muted text-lg">A multiplayer color guessing game</p>
+      </div>
+
+      {/* Action area */}
+      <div
+        className="animate-slide-up w-full max-w-sm"
+        style={{ animationDelay: '0.1s', opacity: 0 }}
+      >
+        {mode === null && (
+          <div className="flex flex-col gap-4">
+            <button
+              className="btn-primary w-full text-lg py-4"
+              onClick={() => setMode('create')}
             >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
+              🎨 Create Room
+            </button>
+            <button
+              className="btn-secondary w-full text-lg py-4"
+              onClick={() => setMode('join')}
             >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
+              🚪 Join Room
+            </button>
+          </div>
+        )}
+
+        {mode === 'create' && (
+          <div className="game-card p-6 animate-fade-in">
+            <h2 className="text-xl font-bold text-game-text mb-4">Create a Room</h2>
+            <input
+              type="text"
+              placeholder="Your nickname"
+              maxLength={16}
+              value={nickname}
+              onChange={(e) => setNickname(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && handleCreate()}
+              autoFocus
+              className="w-full px-4 py-3 rounded-xl bg-game-bg border border-white/10 text-game-text placeholder:text-game-muted focus:outline-none focus:border-game-accent transition-colors mb-4"
             />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+            {error && (
+              <p className="text-red-400 text-sm mb-3">{error}</p>
+            )}
+            <div className="flex gap-3">
+              <button
+                className="btn-secondary flex-1"
+                onClick={handleBack}
+                disabled={loading}
+              >
+                Back
+              </button>
+              <button
+                className="btn-primary flex-1"
+                onClick={handleCreate}
+                disabled={loading}
+              >
+                {loading ? 'Creating...' : 'Create'}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {mode === 'join' && (
+          <div className="game-card p-6 animate-fade-in">
+            <h2 className="text-xl font-bold text-game-text mb-4">Join a Room</h2>
+            <input
+              type="text"
+              placeholder="Room code (e.g. ABCD)"
+              maxLength={4}
+              value={roomCode}
+              onChange={(e) => setRoomCode(e.target.value.toUpperCase())}
+              autoFocus
+              className="w-full px-4 py-3 rounded-xl bg-game-bg border border-white/10 text-game-text placeholder:text-game-muted focus:outline-none focus:border-game-accent transition-colors mb-3 uppercase tracking-widest text-center font-mono text-xl"
+            />
+            <input
+              type="text"
+              placeholder="Your nickname"
+              maxLength={16}
+              value={nickname}
+              onChange={(e) => setNickname(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && handleJoin()}
+              className="w-full px-4 py-3 rounded-xl bg-game-bg border border-white/10 text-game-text placeholder:text-game-muted focus:outline-none focus:border-game-accent transition-colors mb-4"
+            />
+            {error && (
+              <p className="text-red-400 text-sm mb-3">{error}</p>
+            )}
+            <div className="flex gap-3">
+              <button
+                className="btn-secondary flex-1"
+                onClick={handleBack}
+                disabled={loading}
+              >
+                Back
+              </button>
+              <button
+                className="btn-primary flex-1"
+                onClick={handleJoin}
+                disabled={loading}
+              >
+                {loading ? 'Joining...' : 'Join'}
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Rules summary */}
+      <div
+        className="animate-slide-up mt-12 w-full max-w-sm text-center"
+        style={{ animationDelay: '0.2s', opacity: 0 }}
+      >
+        <div className="game-card p-5">
+          <h3 className="text-sm font-bold text-game-muted uppercase tracking-wider mb-3">
+            How to Play
+          </h3>
+          <ul className="text-sm text-game-muted space-y-2 text-left">
+            <li>🎯 Each round, one player gives a one-word clue about a secret color</li>
+            <li>🤔 Other players guess the color on the grid</li>
+            <li>💡 After guess 1, the clue giver gives a second word</li>
+            <li>🏆 Closer guesses earn more points!</li>
+          </ul>
         </div>
-      </main>
+      </div>
     </div>
   );
 }
