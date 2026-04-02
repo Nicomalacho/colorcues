@@ -401,6 +401,18 @@ export default function GameView({
     }
   }, [currentRound]);
 
+  // Build guess marks that also show taken cells for guessers (must be before early return)
+  const takenCellMarks: GuessMark[] = useMemo(() => {
+    if (phase !== 'guess1' && phase !== 'guess2') return [];
+    const phaseGuesses = phase === 'guess1' ? guess1Guesses : guess2Guesses;
+    return phaseGuesses.map((g) => ({
+      row: g.guess_row,
+      col: g.guess_col,
+      playerNickname: playerMap.get(g.player_id)?.nickname ?? '?',
+      color: getPlayerColor(playerIndexMap.get(g.player_id) ?? 0),
+    }));
+  }, [phase, guess1Guesses, guess2Guesses, playerMap, playerIndexMap]);
+
   // ── Guard: no round yet ──────────────────────────────────────
 
   if (!currentRound) {
@@ -442,18 +454,6 @@ export default function GameView({
       }
     }
   }
-
-  // Build guess marks that also show taken cells for guessers
-  const takenCellMarks: GuessMark[] = useMemo(() => {
-    if (phase !== 'guess1' && phase !== 'guess2') return [];
-    const phaseGuesses = phase === 'guess1' ? guess1Guesses : guess2Guesses;
-    return phaseGuesses.map((g) => ({
-      row: g.guess_row,
-      col: g.guess_col,
-      playerNickname: playerMap.get(g.player_id)?.nickname ?? '?',
-      color: getPlayerColor(playerIndexMap.get(g.player_id) ?? 0),
-    }));
-  }, [phase, guess1Guesses, guess2Guesses, playerMap, playerIndexMap]);
 
   // ──────────────────────────────────────────────────────────────
   // RENDER
