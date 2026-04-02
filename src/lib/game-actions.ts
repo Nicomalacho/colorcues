@@ -43,14 +43,14 @@ export async function createRoom(
   const code = generateRoomCode();
   const now = new Date().toISOString();
 
-  // Create room (host_player_id set after player creation)
+  // 1. Create room WITHOUT host_player_id (player doesn't exist yet)
   const { error: roomError } = await supabase.from('rooms').insert({
     id: roomId,
     code,
-    host_player_id: playerId,
+    host_player_id: null,
     status: 'lobby',
     current_round: 0,
-    max_rounds: 0, // will be set when game starts based on player count
+    max_rounds: 0,
     created_at: now,
     updated_at: now,
   });
@@ -59,7 +59,7 @@ export async function createRoom(
     throw new Error(`Failed to create room: ${roomError.message}`);
   }
 
-  // Create host player
+  // 2. Create host player
   const { error: playerError } = await supabase.from('players').insert({
     id: playerId,
     room_id: roomId,
@@ -72,6 +72,16 @@ export async function createRoom(
 
   if (playerError) {
     throw new Error(`Failed to create host player: ${playerError.message}`);
+  }
+
+  // 3. Now set the host_player_id on the room
+  const { error: updateError } = await supabase
+    .from('rooms')
+    .update({ host_player_id: playerId })
+    .eq('id', roomId);
+
+  if (updateError) {
+    throw new Error(`Failed to set room host: ${updateError.message}`);
   }
 
   setMyPlayerId(playerId);
