@@ -8,6 +8,8 @@ import {
   submitGuess,
   calculateAndSaveScores,
   advanceToNextPhase,
+  pickTargetColor,
+  skipToScoring,
 } from '@/lib/game-actions';
 import { calculateClueGiverPoints } from '@/lib/scoring';
 import ColorGrid from '@/components/ColorGrid';
@@ -28,6 +30,7 @@ interface GameViewProps {
 // ─── Phase labels ─────────────────────────────────────────────────────
 
 const PHASE_LABELS: Record<RoundPhase, string> = {
+  picking: 'Pick a Color',
   clue1: 'First Clue',
   guess1: 'First Guess',
   clue2: 'Second Clue',
@@ -95,6 +98,7 @@ export default function GameView({
   const [hasGuessedThisPhase, setHasGuessedThisPhase] = useState(false);
 
   const [advancingPhase, setAdvancingPhase] = useState(false);
+  const [pickingColor, setPickingColor] = useState(false);
 
   // ── Derived state ────────────────────────────────────────────
 
@@ -173,17 +177,30 @@ export default function GameView({
     return phaseGuesses.find((g) => g.player_id === myPlayer.id) ?? null;
   }, [myPlayer, phase, guess1Guesses, guess2Guesses]);
 
-  // Target cell for ColorGrid
+  // Target cell for ColorGrid (only show when target has been picked)
   const targetCell = useMemo<CellCoord | null>(() => {
-    if (!currentRound) return null;
+    if (!currentRound || currentRound.target_row === null || currentRound.target_col === null) return null;
     return { row: currentRound.target_row, col: currentRound.target_col };
   }, [currentRound]);
 
   // Scoring zones
   const scoringZones = useMemo<ScoringZones | null>(() => {
-    if (!currentRound) return null;
+    if (!currentRound || currentRound.target_row === null || currentRound.target_col === null) return null;
     return buildScoringZones(currentRound.target_row, currentRound.target_col);
   }, [currentRound]);
+
+  // Cells already taken by other guessers in the current guess phase
+  const takenCells = useMemo(() => {
+    if (phase !== 'guess1' && phase !== 'guess2') return new Set<string>();
+    const phaseGuesses = phase === 'guess1' ? guess1Guesses : guess2Guesses;
+    const set = new Set<string>();
+    for (const g of phaseGuesses) {
+      // Don't block your own previously guessed cell
+      if (myPlayer && g.player_id === myPlayer.id) continue;
+      set.add(`${g.guess_row},${g.guess_col}`);
+    }
+    return set;
+  }, [phase, guess1Guesses, guess2Guesses, myPlayer]);
 
   // ── Reset local state on phase change ────────────────────────
 
@@ -195,6 +212,7 @@ export default function GameView({
     setSubmittingGuess(false);
     setHasGuessedThisPhase(false);
     setAdvancingPhase(false);
+    setPickingColor(false);
   }, [phase, currentRound?.id]);
 
   // Track if already guessed when phase data loads
@@ -230,6 +248,21 @@ export default function GameView({
   }, [phase, refreshState]);
 
   // ── Handlers ─────────────────────────────────────────────────
+
+  const handlePickColor = useCallback(
+    async (row: number, col: number, color: string) => {
+      if (!currentRound || pickingColor) return;
+      setPickingColor(true);
+      try {
+        await pickTargetColor(currentRound.id, row, col, color);
+      } catch (err) {
+        console.error('Failed to pick target color:', err);
+      } finally {
+        setPickingColor(false);
+      }
+    },
+    [currentRound, pickingColor]
+  );
 
   const handleSubmitClue = useCallback(async () => {
     if (!currentRound) return;
@@ -276,9 +309,11 @@ export default function GameView({
   const handleCellSelect = useCallback(
     (row: number, col: number) => {
       if (hasGuessedThisPhase) return;
+      // Prevent selecting a cell already taken by another guesser
+      if (takenCells.has(`${row},${col}`)) return;
       setSelectedCell({ row, col });
     },
-    [hasGuessedThisPhase]
+    [hasGuessedThisPhase, takenCells]
   );
 
   const handleSubmitGuess = useCallback(async () => {
@@ -312,6 +347,18 @@ export default function GameView({
         .eq('id', currentRound.id);
     } catch (err) {
       console.error('Failed to advance phase:', err);
+    } finally {
+      setAdvancingPhase(false);
+    }
+  }, [currentRound]);
+
+  const handleSkipToScoring = useCallback(async () => {
+    if (!currentRound) return;
+    setAdvancingPhase(true);
+    try {
+      await skipToScoring(currentRound.id);
+    } catch (err) {
+      console.error('Failed to skip to scoring:', err);
     } finally {
       setAdvancingPhase(false);
     }
@@ -363,23 +410,37 @@ export default function GameView({
         roundPoints.push({ playerId: g.player_id, points: g.points_earned });
       }
     }
-    const cgPoints = calculateClueGiverPoints(
-      guesses,
-      currentRound.target_row,
-      currentRound.target_col
-    );
-    const existingCg = roundPoints.find(
-      (r) => r.playerId === currentRound.clue_giver_id
-    );
-    if (existingCg) {
-      existingCg.points += cgPoints;
-    } else {
-      roundPoints.push({
-        playerId: currentRound.clue_giver_id,
-        points: cgPoints,
-      });
+    if (currentRound.target_row !== null && currentRound.target_col !== null) {
+      const cgPoints = calculateClueGiverPoints(
+        guesses,
+        currentRound.target_row,
+        currentRound.target_col
+      );
+      const existingCg = roundPoints.find(
+        (r) => r.playerId === currentRound.clue_giver_id
+      );
+      if (existingCg) {
+        existingCg.points += cgPoints;
+      } else {
+        roundPoints.push({
+          playerId: currentRound.clue_giver_id,
+          points: cgPoints,
+        });
+      }
     }
   }
+
+  // Build guess marks that also show taken cells for guessers
+  const takenCellMarks: GuessMark[] = useMemo(() => {
+    if (phase !== 'guess1' && phase !== 'guess2') return [];
+    const phaseGuesses = phase === 'guess1' ? guess1Guesses : guess2Guesses;
+    return phaseGuesses.map((g) => ({
+      row: g.guess_row,
+      col: g.guess_col,
+      playerNickname: playerMap.get(g.player_id)?.nickname ?? '?',
+      color: getPlayerColor(playerIndexMap.get(g.player_id) ?? 0),
+    }));
+  }, [phase, guess1Guesses, guess2Guesses, playerMap, playerIndexMap]);
 
   // ──────────────────────────────────────────────────────────────
   // RENDER
@@ -424,6 +485,63 @@ export default function GameView({
 
       {/* ── Main content area ───────────────────────────────────── */}
       <main className="flex-1 min-h-0 overflow-y-auto px-3 pb-2">
+
+        {/* ── PICKING PHASE ──────────────────────────────────────── */}
+        {phase === 'picking' && (
+          <>
+            {isClueGiver ? (
+              <div className="flex flex-col items-center gap-5 py-6">
+                <div className="text-center space-y-1">
+                  <div className="text-lg font-semibold text-white">
+                    Pick your target color
+                  </div>
+                  <div className="text-sm text-zinc-400">
+                    Choose one of these colors to describe
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-center gap-4">
+                  {currentRound.color_options?.map((opt, idx) => (
+                    <button
+                      key={idx}
+                      onClick={() => handlePickColor(opt.row, opt.col, opt.color)}
+                      disabled={pickingColor}
+                      className="group relative rounded-2xl transition-all duration-200
+                        active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed
+                        hover:scale-105 focus:outline-none focus:ring-2 focus:ring-white/50"
+                      style={{ width: 80, height: 80 }}
+                    >
+                      <div
+                        className="w-full h-full rounded-2xl shadow-lg ring-1 ring-white/20
+                          group-hover:ring-2 group-hover:ring-white/60 transition-all"
+                        style={{ backgroundColor: opt.color }}
+                      />
+                      <div className="absolute inset-0 rounded-2xl bg-white/0 group-hover:bg-white/10 transition-colors" />
+                    </button>
+                  ))}
+                </div>
+
+                {pickingColor && (
+                  <div className="text-sm text-zinc-500 animate-pulse">
+                    Selecting...
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="flex flex-col items-center justify-center gap-4 py-16">
+                <div className="w-16 h-16 rounded-full animate-pulse bg-zinc-800" />
+                <p className="text-zinc-400 text-center text-lg">
+                  Waiting for{' '}
+                  <strong className="text-white">
+                    {clueGiver?.nickname ?? 'clue giver'}
+                  </strong>{' '}
+                  to pick a color...
+                </p>
+              </div>
+            )}
+          </>
+        )}
+
         {/* ── CLUE 1 PHASE ─────────────────────────────────────── */}
         {phase === 'clue1' && (
           <>
@@ -480,18 +598,24 @@ export default function GameView({
                   guesses={toGuessMarks(guess1Guesses)}
                   disabled
                 />
-                <button
-                  onClick={handleAdvanceToClue2}
-                  disabled={advancingPhase}
-                  className="mt-2 w-full py-3 rounded-xl bg-indigo-600 text-white font-semibold text-base
-                    active:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-                >
-                  {advancingPhase
-                    ? 'Advancing...'
-                    : allGuessedInPhase
-                    ? 'All guessed — Give 2nd clue'
-                    : 'Skip to 2nd clue'}
-                </button>
+                <div className="flex gap-2 mt-2">
+                  <button
+                    onClick={handleAdvanceToClue2}
+                    disabled={advancingPhase}
+                    className="flex-1 py-3 rounded-xl bg-indigo-600 text-white font-semibold text-base
+                      active:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                  >
+                    {advancingPhase ? 'Advancing...' : 'Give 2nd Clue'}
+                  </button>
+                  <button
+                    onClick={handleSkipToScoring}
+                    disabled={advancingPhase}
+                    className="flex-1 py-3 rounded-xl bg-zinc-700 text-white font-semibold text-base
+                      active:bg-zinc-600 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                  >
+                    {advancingPhase ? '...' : 'Skip to Scoring'}
+                  </button>
+                </div>
               </div>
             ) : (
               <div className="flex flex-col gap-3">
@@ -508,7 +632,7 @@ export default function GameView({
                   colors={COLORS}
                   onCellClick={hasGuessedThisPhase ? undefined : handleCellSelect}
                   selectedCell={selectedCell}
-                  guesses={hasGuessedThisPhase ? toGuessMarks(guess1Guesses) : undefined}
+                  guesses={hasGuessedThisPhase ? takenCellMarks : takenCellMarks}
                   disabled={hasGuessedThisPhase}
                 />
               </div>
@@ -627,7 +751,7 @@ export default function GameView({
                   guesses={
                     hasGuessedThisPhase
                       ? currentPhaseGuessMarks
-                      : toGuessMarks(guess1Guesses)
+                      : [...toGuessMarks(guess1Guesses), ...takenCellMarks]
                   }
                   disabled={hasGuessedThisPhase}
                 />
@@ -647,7 +771,7 @@ export default function GameView({
               <div className="flex items-center justify-center gap-3 mt-2">
                 <div
                   className="w-12 h-12 rounded-lg ring-2 ring-white"
-                  style={{ backgroundColor: currentRound.target_color }}
+                  style={{ backgroundColor: currentRound.target_color ?? '#000' }}
                 />
                 <span className="text-sm text-zinc-400 font-mono">
                   {currentRound.target_color}
@@ -680,7 +804,7 @@ export default function GameView({
               )}
             </div>
 
-            {/* Grid with scoring zones */}
+            {/* Grid with scoring zones - target revealed to everyone */}
             <ColorGrid
               colors={COLORS}
               targetCell={targetCell}

@@ -209,6 +209,23 @@ export async function getRoomPlayers(roomId: string): Promise<Player[]> {
   return (data ?? []) as Player[];
 }
 
+// ─── Helpers ──────────────────────────────────────────────────────────
+
+/** Generate 3 unique random color options from the grid. */
+function generateColorOptions(): { row: number; col: number; color: string }[] {
+  const options: { row: number; col: number; color: string }[] = [];
+  while (options.length < 3) {
+    const candidate = getRandomTarget();
+    const isDuplicate = options.some(
+      (o) => o.row === candidate.row && o.col === candidate.col
+    );
+    if (!isDuplicate) {
+      options.push(candidate);
+    }
+  }
+  return options;
+}
+
 // ─── Game flow ───────────────────────────────────────────────────────
 
 export async function startGame(roomId: string): Promise<void> {
@@ -238,7 +255,8 @@ export async function startGame(roomId: string): Promise<void> {
   }
 
   // Create first round - first player in turn order is clue giver
-  const target = getRandomTarget();
+  // Generate 3 color options for the clue giver to pick from
+  const options = generateColorOptions();
   const roundId = uuidv4();
 
   const { error: roundError } = await supabase().from('rounds').insert({
@@ -246,17 +264,42 @@ export async function startGame(roomId: string): Promise<void> {
     room_id: roomId,
     round_number: 1,
     clue_giver_id: players[0].id,
-    target_row: target.row,
-    target_col: target.col,
-    target_color: target.color,
+    target_row: null,
+    target_col: null,
+    target_color: null,
+    color_options: JSON.stringify(options),
     clue_one_word: null,
     clue_two_word: null,
-    phase: 'clue1',
+    phase: 'picking',
     created_at: new Date().toISOString(),
   });
 
   if (roundError) {
     throw new Error(`Failed to create first round: ${roundError.message}`);
+  }
+}
+
+// ─── Target color picking ─────────────────────────────────────────────
+
+export async function pickTargetColor(
+  roundId: string,
+  row: number,
+  col: number,
+  color: string
+): Promise<void> {
+  const { error } = await supabase()
+    .from('rounds')
+    .update({
+      target_row: row,
+      target_col: col,
+      target_color: color,
+      phase: 'clue1',
+    })
+    .eq('id', roundId)
+    .eq('phase', 'picking');
+
+  if (error) {
+    throw new Error(`Failed to pick target color: ${error.message}`);
   }
 }
 
@@ -446,6 +489,12 @@ export async function calculateAndSaveScores(
   }
 }
 
+// ─── Skip second clue (go directly to scoring) ─────────────────────
+
+export async function skipToScoring(roundId: string): Promise<void> {
+  await calculateAndSaveScores(roundId);
+}
+
 // ─── Phase advancement ──────────────────────────────────────────────
 
 export async function advanceToNextPhase(
@@ -509,7 +558,7 @@ export async function advanceToNextPhase(
         (nextRoundNumber - 1) % players.length;
       const nextClueGiver = players[nextClueGiverIndex];
 
-      const target = getRandomTarget();
+      const options = generateColorOptions();
       const newRoundId = uuidv4();
 
       const { error: createError } = await supabase()
@@ -519,12 +568,13 @@ export async function advanceToNextPhase(
           room_id: room.id,
           round_number: nextRoundNumber,
           clue_giver_id: nextClueGiver.id,
-          target_row: target.row,
-          target_col: target.col,
-          target_color: target.color,
+          target_row: null,
+          target_col: null,
+          target_color: null,
+          color_options: JSON.stringify(options),
           clue_one_word: null,
           clue_two_word: null,
-          phase: 'clue1',
+          phase: 'picking',
           created_at: new Date().toISOString(),
         });
 

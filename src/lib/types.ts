@@ -1,5 +1,5 @@
 export type RoomStatus = 'lobby' | 'playing' | 'finished';
-export type RoundPhase = 'clue1' | 'guess1' | 'clue2' | 'guess2' | 'scoring' | 'complete';
+export type RoundPhase = 'picking' | 'clue1' | 'guess1' | 'clue2' | 'guess2' | 'scoring' | 'complete';
 export type GuessPhase = 'guess1' | 'guess2';
 
 export interface Room {
@@ -28,9 +28,10 @@ export interface Round {
   room_id: string;
   round_number: number;
   clue_giver_id: string;
-  target_row: number;
-  target_col: number;
-  target_color: string;
+  target_row: number | null;
+  target_col: number | null;
+  target_color: string | null;
+  color_options: { row: number; col: number; color: string }[] | null;
   clue_one_word: string | null;
   clue_two_word: string | null;
   phase: RoundPhase;
